@@ -4,7 +4,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using YeaFlow.Api.Demo;
+using YeaFlow.Infrastructure.Context;
+using YeaFlow.Infrastructure.Persistence;
 using YeaFlow.Sap.Contracts.Connector;
 
 namespace YeaFlow.IntegrationTests;
@@ -80,12 +84,36 @@ public sealed class DemoModeTests : IClassFixture<PostgresFixture>, IDisposable
         });
         var lease = await connector.PostAsJsonAsync(new Uri(RelayRoutes.Lease, UriKind.Relative), new LeaseRequest(1, 5));
         var command = Assert.Single((await lease.Content.ReadFromJsonAsync<LeaseResponse>())!.Commands);
-        Assert.Equal(DemoMode.SapCompanyDb, command.SapCompanyDb);
+        Assert.Equal(DemoMode.DefaultSapCompanyDb, command.SapCompanyDb);
         await connector.PostAsJsonAsync(new Uri(RelayRoutes.Result(command.Id), UriKind.Relative), new CommandResult(RelayOutcomes.Posted, 1, 100001));
 
         var result = await (await posting).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Posted", result.GetProperty("state").GetString());
     }
+
+    [Fact]
+    public async Task Seed_RelinksDemoCompany_WhenSapCompanyDbChanges()
+    {
+        Assert.SkipUnless(_pg.Available, "Set YEAFLOW_PG to run PostgreSQL integration tests.");
+        _ = _factory!.CreateClient();
+        var services = _factory.Services;
+        try
+        {
+            // Pointing the demo at a real SAP test company (DemoMode:SapCompanyDb) re-links the existing demo company.
+            await DemoMode.SeedAsync(services, Secret, "SBO_YEAFLOW_TEST");
+            Assert.Equal("SBO_YEAFLOW_TEST", await DemoCompanyDbAsync(services));
+        }
+        finally
+        {
+            await DemoMode.SeedAsync(services, Secret, DemoMode.DefaultSapCompanyDb);
+        }
+
+        Assert.Equal(DemoMode.DefaultSapCompanyDb, await DemoCompanyDbAsync(services));
+    }
+
+    private static Task<string> DemoCompanyDbAsync(IServiceProvider services) =>
+        services.GetRequiredService<TenantScope>().RunAsync(DemoMode.TenantId, "test", sp =>
+            sp.GetRequiredService<YeaFlowDbContext>().Companies.Where(c => c.Id == DemoMode.CompanyId).Select(c => c.SapCompanyDb).SingleAsync());
 
     [Fact]
     public async Task UnknownPersona_IsRejected_AndNoCookieMeansSignedOut()

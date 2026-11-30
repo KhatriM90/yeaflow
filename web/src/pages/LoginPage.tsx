@@ -77,7 +77,7 @@ export function LoginPage() {
         {personas.length > 0 && (
           <section className="yf-demo" aria-labelledby="demo-title">
             <h2 id="demo-title">Local demo</h2>
-            <p className="yf-muted">Sign in as a demo person. Postings go to simulated SAP through the connector.</p>
+            <p className="yf-muted">Sign in as a demo person. Postings go through the connector to simulated SAP, or to your SAP test company if the connector points at one.</p>
             {personas.map((p) => (
               <button key={p.key} type="button" className="yf-btn-primary yf-demo__person" onClick={() => void onDemo(p.key)}>
                 {p.displayName}

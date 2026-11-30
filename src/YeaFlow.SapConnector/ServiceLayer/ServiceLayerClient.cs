@@ -197,6 +197,13 @@ public sealed class ServiceLayerClient : IDisposable
         {
             response = await _http.PostAsJsonAsync("Login", login, Json, cancellationToken);
         }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError)
+        {
+            throw new ServiceLayerException(
+                ServiceLayerFailureKind.TransientNotSent,
+                "Service Layer login failed: its HTTPS certificate is not trusted. Add the certificate's thumbprint to Connector:TrustedServiceLayerCertificates.",
+                inner: ex);
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
             throw new ServiceLayerException(ServiceLayerFailureKind.TransientNotSent, "Service Layer login failed: host unreachable.", inner: ex);
@@ -250,7 +257,8 @@ public sealed class ServiceLayerClient : IDisposable
     }
 
     private static bool IsConnectFailure(HttpRequestException ex) =>
-        ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError
+        // A failed TLS handshake also means no request bytes reached Service Layer.
+        ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError
         || ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused or SocketError.HostNotFound or SocketError.HostUnreachable };
 
     private static string? ReadCookie(HttpResponseMessage response, string name)

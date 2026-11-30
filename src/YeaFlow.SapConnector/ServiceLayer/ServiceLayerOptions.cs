@@ -28,6 +28,13 @@ public sealed class ConnectorOptions
     public bool SimulateSap { get; set; }
 
     public List<ServiceLayerCompanyOptions> Companies { get; set; } = [];
+
+    /// <summary>
+    /// Thumbprints (SHA-1 or SHA-256, spaces and colons allowed) of Service Layer HTTPS certificates to trust even though
+    /// no trusted authority issued them. Service Layer installs with a self-signed certificate; pinning its exact
+    /// thumbprint is how the connector trusts that one certificate without turning certificate checks off.
+    /// </summary>
+    public List<string> TrustedServiceLayerCertificates { get; set; } = [];
 }
 
 public sealed class ServiceLayerCompanyOptions
