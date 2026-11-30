@@ -49,4 +49,14 @@ public sealed class Company : ITenantScoped
     public bool IsActive { get; private set; }
 
     public void AssignConnector(Guid connectorId) => ConnectorId = connectorId;
+
+    /// <summary>
+    /// Points this company at a different SAP company database (the Service Layer CompanyDB). Documents already posted
+    /// stay in the old database; only use this while setting a company up, e.g. moving a test tenant to a real test company.
+    /// </summary>
+    public void ChangeSapCompanyDb(string sapCompanyDb)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sapCompanyDb);
+        SapCompanyDb = sapCompanyDb.Trim();
+    }
 }

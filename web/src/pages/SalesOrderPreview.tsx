@@ -14,8 +14,8 @@ const sampleLines: DocumentLineRow[] = [
 /**
  * Layout preview of the document screen (04_Brand_and_UI_Guide, Document screen): header card → lines grid →
  * totals and document flow → approval. Sales documents (SAL01–SAL04) fill this in with live SAP data.
- * In the local demo (signed in through the API) the order can be posted to simulated SAP; the customer code steers the
- * simulated outcome (REJECT…, LOST…, DOWN…, anything else posts).
+ * In the local demo (signed in through the API) the order is posted through the connector, to simulated SAP (where the customer code steers the
+ * simulated outcome: REJECT…, LOST…, DOWN…, anything else posts) or to a real SAP test company.
  */
 export function SalesOrderPreview() {
   const { session } = useSession();
@@ -39,7 +39,7 @@ export function SalesOrderPreview() {
           <h1>New sales order</h1>
           <p className="yf-muted">
             {demo
-              ? 'Local demo: posts to simulated SAP through the connector. Try customer REJECT1, LOST1 or DOWN1 to see other outcomes.'
+              ? 'Local demo: posts through the connector. With simulated SAP, try customer REJECT1, LOST1 or DOWN1 to see other outcomes; with your SAP test company, use its own customer, item, warehouse and tax codes.'
               : 'Preview with sample data — prices, tax and totals will come from SAP.'}
           </p>
         </div>

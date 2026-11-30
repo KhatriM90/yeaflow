@@ -23,6 +23,10 @@ const string UserPolicy = "User";
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Optional, git-ignored machine settings (e.g. appsettings.Development.local.json), between the environment file and
+// user secrets / environment variables.
+LocalSettings.Add(builder.Configuration, builder.Environment);
+
 // Local demo mode (pick-a-person sign-in + seeded demo tenant) is refused outside Development.
 DemoMode.EnsureAllowed(builder.Configuration, builder.Environment);
 var demoMode = DemoMode.IsEnabled(builder.Configuration);
@@ -107,7 +111,7 @@ if (demoMode)
 {
     var secret = builder.Configuration[$"{DemoMode.SectionName}:ConnectorSecret"]
         ?? throw new InvalidOperationException("DemoMode:ConnectorSecret is required when demo mode is on.");
-    await DemoMode.SeedAsync(app.Services, secret);
+    await DemoMode.SeedAsync(app.Services, secret, DemoMode.SapCompanyDb(builder.Configuration));
 }
 
 app.UseExceptionHandler();

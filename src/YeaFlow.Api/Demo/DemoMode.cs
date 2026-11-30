@@ -24,7 +24,12 @@ public static class DemoMode
     public static readonly Guid TenantId = new("d3e0f1a0-0000-4000-8000-000000000001");
     public static readonly Guid CompanyId = new("d3e0f1a0-0000-4000-8000-000000000002");
     public static readonly Guid ConnectorId = new("d3e0f1a0-0000-4000-8000-000000000003");
-    public const string SapCompanyDb = "SBO_DEMO_KE";
+
+    /// <summary>
+    /// SAP company database the demo company posts to when <c>DemoMode:SapCompanyDb</c> is not set. Set it to your SAP
+    /// test company's database name to post through a real connector; it must match the connector's <c>CompanyDb</c>.
+    /// </summary>
+    public const string DefaultSapCompanyDb = "SBO_DEMO_KE";
 
     public sealed record Persona(string Key, string DisplayName, string Email, string Description, string[] Roles, bool Mfa);
 
@@ -35,6 +40,10 @@ public static class DemoMode
     ];
 
     public static bool IsEnabled(IConfiguration configuration) => configuration.GetValue<bool>($"{SectionName}:Enabled");
+
+    /// <summary>The SAP company database the demo company is linked to (<c>DemoMode:SapCompanyDb</c>).</summary>
+    public static string SapCompanyDb(IConfiguration configuration) =>
+        configuration[$"{SectionName}:SapCompanyDb"] is { Length: > 0 } db ? db.Trim() : DefaultSapCompanyDb;
 
     /// <summary>Throws unless demo mode is off, or on in Development. Called before anything else is registered.</summary>
     public static void EnsureAllowed(IConfiguration configuration, IHostEnvironment environment)
@@ -107,8 +116,11 @@ public static class DemoMode
         return app;
     }
 
-    /// <summary>Applies migrations and creates the demo tenant, company, people and connector if they are missing.</summary>
-    public static Task SeedAsync(IServiceProvider services, string connectorSecret) =>
+    /// <summary>
+    /// Applies migrations and creates the demo tenant, company, people and connector if they are missing. If they exist
+    /// but <paramref name="sapCompanyDb"/> has changed, the demo company is re-linked to it.
+    /// </summary>
+    public static Task SeedAsync(IServiceProvider services, string connectorSecret, string sapCompanyDb = DefaultSapCompanyDb) =>
         services.GetRequiredService<TenantScope>().RunAsync(TenantId, "demo-seed", async sp =>
         {
             var db = sp.GetRequiredService<YeaFlowDbContext>();
@@ -117,12 +129,22 @@ public static class DemoMode
 
             if (await db.Tenants.AnyAsync(t => t.Id == TenantId))
             {
+                var existing = await db.Companies.SingleAsync(c => c.Id == CompanyId);
+                if (string.Equals(existing.SapCompanyDb, sapCompanyDb, StringComparison.Ordinal))
+                {
+                    return 0;
+                }
+
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DemoMode))
+                    .LogWarning("Demo company re-linked from SAP company database {Old} to {New}", existing.SapCompanyDb, sapCompanyDb);
+                existing.ChangeSapCompanyDb(sapCompanyDb);
+                await db.SaveChangesAsync();
                 return 0;
             }
 
             var tenant = new Tenant(TenantId, "Demo Ltd", "demo", Package.Business, now);
-            var connector = Connector.RegisterWithKnownSecret(ConnectorId, TenantId, "Demo connector (simulated SAP)", connectorSecret, now);
-            var company = new Company(CompanyId, TenantId, "Demo Kenya Ltd", SapCompanyDb, SapDatabaseType.SqlServer);
+            var connector = Connector.RegisterWithKnownSecret(ConnectorId, TenantId, "Demo connector", connectorSecret, now);
+            var company = new Company(CompanyId, TenantId, "Demo Kenya Ltd", sapCompanyDb, SapDatabaseType.SqlServer);
             company.AssignConnector(connector.Id);
             db.Tenants.Add(tenant);
             db.Connectors.Add(connector);
